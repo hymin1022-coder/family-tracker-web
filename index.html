@@ -582,8 +582,18 @@
             members = list;
             members.forEach(checkMemberAlerts);
             renderAll();
+          } else {
+            const errTxt = await mRes.text().catch(() => '');
+            const hint = mRes.status === 401
+              ? '權限被拒 (401)：請確認 Firebase Realtime Database 的 Rules 已貼上並按「發佈」'
+              : mRes.status === 404
+                ? '找不到資料庫 (404)：請檢查「Firebase 資料庫網址」是否正確'
+                : `雲端讀取錯誤 (HTTP ${mRes.status}) ${errTxt.slice(0, 60)}`;
+            document.getElementById('statusLine').textContent = '⚠️ ' + hint;
           }
-        } catch (e) {}
+        } catch (e) {
+          document.getElementById('statusLine').textContent = '⚠️ 無法連線至資料庫網址，請檢查網址格式（須為 https://...firebasedatabase.app）';
+        }
       }
 
       async function saveZonesToCloud() {
@@ -788,7 +798,12 @@
             showToast('已更新您的位置給全家人！');
             syncFromCloud();
           } else {
-            showToast('上傳失敗，請檢查網路或安全規則');
+            const detail = r.status === 401
+              ? '權限被拒 (401)：請確認 Firebase Rules 已貼上並按「發佈」'
+              : r.status === 404
+                ? '找不到資料庫 (404)：請檢查 Firebase 資料庫網址'
+                : `上傳失敗 (HTTP ${r.status})`;
+            showToast(detail);
           }
         }, () => showToast('無法取得定位，請允許 Safari 位置權限'), { enableHighAccuracy: true, timeout: 8000 });
       };
