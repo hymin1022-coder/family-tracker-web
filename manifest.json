@@ -1,0 +1,17 @@
+{
+  "name": "安心定位（家長端）",
+  "short_name": "安心定位",
+  "description": "whoo 風格家人即時定位、安全區與 SOS 緊急通知（iPhone / 網頁家長端）",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

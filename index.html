@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="安心定位" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>安心定位 · 家長端 (iPhone / Web)</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --text: #0f172a;
+      --muted: #64748b;
+      --surface: rgba(255, 255, 255, 0.94);
+      --border: rgba(15, 23, 42, 0.1);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", sans-serif;
+      color: var(--text); background: #eef3f0;
+    }
+    #map { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    .leaflet-control-attribution { display: none; }
+
+    /* whoo-style circular avatar pin */
+    @keyframes whooPulse {
+      0% { transform: translate(-50%, -50%) scale(0.9); opacity: 0.72; }
+      100% { transform: translate(-50%, -50%) scale(2.0); opacity: 0; }
+    }
+    .whoo-pin-wrap {
+      position: relative; width: max-content; display: flex; flex-direction: column;
+      align-items: center; transform: translate(-50%, -82%); pointer-events: auto;
+    }
+    .whoo-pulse {
+      position: absolute; top: 25px; left: 50%; width: 48px; height: 48px;
+      border-radius: 50%; animation: whooPulse 1.8s ease-out infinite; pointer-events: none;
+    }
+    .whoo-avatar-box {
+      position: relative; width: 50px; height: 50px; border-radius: 50%;
+      background: #fff; display: flex; align-items: center; justify-content: center;
+      font-size: 25px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+      border: 3.5px solid #3b82f6;
+    }
+    .whoo-bat {
+      position: absolute; top: -6px; right: -12px; padding: 1px 6px; border-radius: 10px;
+      font-size: 10px; font-weight: 700; color: #fff; font-family: ui-monospace, monospace;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2); white-space: nowrap;
+    }
+    .whoo-arrow {
+      width: 0; height: 0; border-left: 7px solid transparent;
+      border-right: 7px solid transparent; margin-top: -2px;
+    }
+    .whoo-name {
+      margin-top: 2px; background: rgba(255,255,255,0.96); color: #0f172a;
+      font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 12px;
+      white-space: nowrap; box-shadow: 0 2px 6px rgba(15,23,42,0.18); border: 1.5px solid #3b82f6;
+    }
+    .whoo-name-sos { background: #dc2626; color: #fff; border-color: #dc2626; }
+
+    /* Top floating pill */
+    .top-wrap {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+      padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 0;
+      pointer-events: none;
+    }
+    .top-pill {
+      pointer-events: auto; max-width: 560px; margin: 0 auto;
+      background: var(--surface); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 26px; box-shadow: var(--shadow);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px 8px 14px;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .pill-badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+      background: #fee2e2; color: #dc2626;
+    }
+    .pill-badge.ok { background: #dcfce7; color: #15803d; }
+    .brand-sub { font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .circle-btn {
+      width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--surface); display: flex; align-items: center; justify-content: center;
+      font-size: 16px; cursor: pointer; box-shadow: 0 3px 10px rgba(15,23,42,0.12);
+    }
+    .circle-btn:active { transform: scale(0.94); }
+
+    /* SOS Banner */
+    .sos-banner {
+      pointer-events: auto; max-width: 560px; margin: 8px auto 0;
+      background: var(--danger); color: #fff; border-radius: 16px;
+      padding: 10px 12px; display: none; align-items: center; justify-content: space-between; gap: 8px;
+      box-shadow: 0 6px 18px rgba(220,38,38,0.38); font-size: 13px; font-weight: 700;
+    }
+    .sos-banner.show { display: flex; }
+    .sos-btn-white {
+      background: #fff; color: var(--danger); border: none; border-radius: 12px;
+      padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+    }
+
+    /* Mode hint banner */
+    .mode-banner {
+      pointer-events: auto; max-width: 420px; margin: 8px auto 0;
+      background: var(--primary); color: #fff; border-radius: 99px;
+      padding: 7px 14px; display: none; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 12px; font-weight: 600; box-shadow: var(--shadow);
+    }
+    .mode-banner.show { display: flex; }
+    .mode-cancel {
+      background: rgba(255,255,255,0.22); color: #fff; border: none; border-radius: 99px;
+      padding: 3px 10px; font-size: 11px; cursor: pointer;
+    }
+
+    /* Right floating map controls */
+    .map-fab-col {
+      position: fixed; right: 12px; top: 50%; transform: translateY(-60%); z-index: 15;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .map-fab {
+      width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--surface); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.16); cursor: pointer;
+    }
+    .map-fab.dim { opacity: 0.45; }
+    .map-fab:active { transform: scale(0.93); }
+
+    /* Bottom whoo sheet */
+    .bottom-sheet {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      max-width: 600px; margin: 0 auto;
+      background: rgba(255,255,255,0.96); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-top-left-radius: 26px; border-top-right-radius: 26px;
+      border-top: 1px solid var(--border); box-shadow: 0 -6px 24px rgba(15,23,42,0.12);
+      padding: 8px 14px calc(env(safe-area-inset-bottom, 0px) + 12px);
+    }
+    .sheet-handle { width: 38px; height: 4px; border-radius: 99px; background: #cbd5e1; margin: 0 auto 8px; }
+    .avatar-strip {
+      display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px;
+      scrollbar-width: none;
+    }
+    .avatar-strip::-webkit-scrollbar { display: none; }
+    .member-chip {
+      flex: 0 0 auto; display: flex; flex-direction: column; align-items: center;
+      padding: 4px 10px; border-radius: 14px; cursor: pointer; transition: background 0.15s;
+    }
+    .member-chip:active { background: rgba(37,99,235,0.08); }
+    .member-circle {
+      width: 46px; height: 46px; border-radius: 50%; background: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+      border: 3px solid #3b82f6; box-shadow: 0 2px 8px rgba(15,23,42,0.12);
+    }
+    .member-chip-name { font-size: 11px; font-weight: 700; margin-top: 3px; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .member-chip-bat { font-size: 10px; color: var(--muted); font-family: ui-monospace, monospace; }
+
+    .status-line {
+      font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.4;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .btn-row { display: flex; gap: 6px; margin-top: 10px; }
+    .btn {
+      border: none; border-radius: 20px; padding: 10px 12px; font-size: 12px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .btn-primary { flex: 1.3; background: var(--primary); color: #fff; }
+    .btn-tonal { flex: 1; background: #eff6ff; color: var(--primary); }
+    .btn-ghost { flex: 0.9; background: #f1f5f9; color: var(--text); }
+    .btn:active { opacity: 0.85; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50; background: rgba(15,23,42,0.48);
+      display: none; align-items: flex-end; justify-content: center; padding: 12px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 460px; max-height: 86vh; overflow-y: auto;
+      background: #fff; border-radius: 24px; padding: 18px 18px calc(env(safe-area-inset-bottom, 0px) + 18px);
+      box-shadow: 0 16px 40px rgba(15,23,42,0.28);
+    }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .modal-title { font-size: 16px; font-weight: 700; margin: 0; }
+    .modal-close { border: none; background: #f1f5f9; width: 30px; height: 30px; border-radius: 50%; font-size: 14px; cursor: pointer; }
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    .field input, .field select {
+      width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 12px;
+      font-size: 14px; outline: none; background: #fff; color: var(--text);
+    }
+    .field input:focus { border-color: var(--primary); }
+    .auth-box {
+      padding: 10px 12px; border-radius: 12px; background: #eff6ff;
+      font-size: 12px; font-weight: 600; margin-bottom: 12px;
+    }
+    .zone-item, .alert-item {
+      padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 14px;
+      margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 13px;
+    }
+    .btn-danger-sm {
+      border: none; background: #fee2e2; color: #dc2626; border-radius: 10px;
+      padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: calc(env(safe-area-inset-top, 0px) + 76px); left: 50%;
+      transform: translateX(-50%); z-index: 60; background: rgba(15,23,42,0.92);
+      color: #fff; padding: 9px 16px; border-radius: 99px; font-size: 12px; font-weight: 600;
+      display: none; max-width: 90%; text-align: center; box-shadow: var(--shadow);
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <!-- Top Floating Bar -->
+  <div class="top-wrap">
+    <div class="top-pill">
+      <div style="min-width:0;">
+        <div class="brand-title">
+          <span>安心定位</span>
+          <span style="font-size:11px;color:var(--muted);">iPhone版</span>
+          <span id="statusBadge" class="pill-badge">未連線</span>
+        </div>
+        <div id="subText" class="brand-sub">點右上角 ⚙️ 登入家庭帳號即可查看小孩位置</div>
+      </div>
+      <div class="top-actions">
+        <button id="btnOpenSettings" class="circle-btn" title="設定與登入">⚙️</button>
+      </div>
+    </div>
+
+    <div id="sosBanner" class="sos-banner">
+      <span id="sosBannerText">🚨 緊急 SOS 求助！</span>
+      <div style="display:flex;gap:6px;">
+        <button id="btnSosLocate" class="sos-btn-white">查看</button>
+        <button id="btnSosClear" class="sos-btn-white">解除</button>
+      </div>
+    </div>
+
+    <div id="modeBanner" class="mode-banner">
+      <span>請點擊地圖任一位置設立安全區</span>
+      <button id="btnCancelZoneMode" class="mode-cancel">取消</button>
+    </div>
+  </div>
+
+  <!-- Right Floating Controls -->
+  <div class="map-fab-col">
+    <button id="btnLayer" class="map-fab" title="切換地圖圖層">🗺️</button>
+    <button id="btnTrails" class="map-fab" title="切換足跡顯示">👣</button>
+    <button id="btnFitAll" class="map-fab" title="全覽所有家人">🎯</button>
+  </div>
+
+  <!-- Bottom Sheet -->
+  <div class="bottom-sheet">
+    <div class="sheet-handle"></div>
+    <div id="avatarStrip" class="avatar-strip"></div>
+    <div id="statusLine" class="status-line">尚未連接雲端 · 點擊右上角 ⚙️ 登入與 Android 相同的家庭帳號</div>
+    <div class="btn-row">
+      <button id="btnCheckIn" class="btn btn-primary">📍 回報我的位置</button>
+      <button id="btnZones" class="btn btn-tonal">安全區</button>
+      <button id="btnAlerts" class="btn btn-ghost">通知</button>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">雲端安全連線設定</h2>
+        <button class="modal-close" data-close="settingsModal">✕</button>
+      </div>
+      <div id="authStatusBox" class="auth-box">狀態：尚未登入</div>
+      <div class="field">
+        <label>我的名稱（例如：媽媽、爸爸）</label>
+        <input id="inName" type="text" placeholder="媽媽" />
+      </div>
+      <div class="field">
+        <label>我的地圖頭像</label>
+        <select id="inEmoji">
+          <option value="👩">👩 媽媽</option>
+          <option value="👨">👨 爸爸</option>
+          <option value="👵">👵 阿嬤</option>
+          <option value="👴">👴 阿公</option>
+          <option value="👧">👧 女孩</option>
+          <option value="👦">👦 男孩</option>
+          <option value="😊">😊 笑臉</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Firebase 資料庫網址（與 Android 端相同）</label>
+        <input id="inFbUrl" type="url" placeholder="https://你的專案-default-rtdb.asia-southeast1.firebasedatabase.app" />
+      </div>
+      <div class="field">
+        <label>Firebase Web API Key</label>
+        <input id="inApiKey" type="text" placeholder="AIzaSy..." />
+      </div>
+      <div class="field">
+        <label>家庭共用帳號 Email</label>
+        <input id="inEmail" type="email" placeholder="myfamily@example.com" />
+      </div>
+      <div class="field">
+        <label>家庭密碼（登入後不保存明文，已登入可留空）</label>
+        <input id="inPassword" type="password" placeholder="至少 6 位數密碼" />
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button id="btnLogout" class="btn btn-ghost" style="display:none;color:#dc2626;">登出</button>
+        <button id="btnSaveSettings" class="btn btn-primary" style="flex:1;">儲存並登入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Safe Zones Modal -->
+  <div id="zonesModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">安全區管理（與 Android 同步）</h2>
+        <button class="modal-close" data-close="zonesModal">✕</button>
+      </div>
+      <div id="zonesList"></div>
+      <button id="btnAddZoneOnMap" class="btn btn-primary" style="width:100%;margin-top:8px;">＋ 在地圖點選位置新增安全區</button>
+    </div>
+  </div>
+
+  <!-- Alerts Modal -->
+  <div id="alertsModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">進出安全區與 SOS 通知</h2>
+        <button class="modal-close" data-close="alertsModal">✕</button>
+      </div>
+      <div id="alertsList"></div>
+      <button id="btnClearAlerts" class="btn btn-ghost" style="width:100%;margin-top:8px;">清除紀錄</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const STORE_KEY = 'family_tracker_web_v1';
+      const PALETTE = ['#3B82F6', '#10B981', '#EC4899', '#F59E0B', '#8B5CF6', '#06B6D4'];
+
+      function loadCfg() {
+        try {
+          const raw = localStorage.getItem(STORE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return {
+          deviceId: 'web_' + Math.random().toString(36).slice(2, 10),
+          name: '媽媽',
+          emoji: '👩',
+          fbUrl: '',
+          apiKey: '',
+          email: '',
+          uid: '',
+          idToken: '',
+          refreshToken: '',
+          expiresAt: 0,
+          showTrails: true,
+          alerts: [],
+          zoneStates: {},
+          notifiedSos: {}
+        };
+      }
+      let cfg = loadCfg();
+      function saveCfg() { try { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); } catch (e) {} }
+
+      let members = [];
+      let zones = [];
+      let memberLayers = [];
+      let zoneLayers = [];
+      let trailLayers = [];
+      let lastBounds = [];
+      let firstFit = true;
+      let addingZoneMode = false;
+
+      // ---- Map Setup (NLSC Taiwan Map + Esri Street + Esri Satellite) ----
+      const map = L.map('map', { zoomControl: false }).setView([25.0330, 121.5654], 13);
+      const layerNames = ['台灣電子地圖', '世界街道圖', '衛星影像'];
+      const layers = [
+        L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', { maxZoom: 19 }),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })
+      ];
+      let layerIdx = 0;
+      let activeLayer = layers[0].addTo(map);
+
+      // ---- Toast ----
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+      }
+
+      // ---- Firebase Auth REST ----
+      async function signInOrRegister(apiKey, email, password) {
+        const call = async (action) => {
+          const r = await fetch(`https://identitytoolkit.googleapis.com/v1/${action}?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password, returnSecureToken: true })
+          });
+          const data = await r.json().catch(() => ({}));
+          return { ok: r.ok, data };
+        };
+        let res = await call('accounts:signInWithPassword');
+        if (!res.ok) {
+          const msg = res.data?.error?.message || '';
+          if (msg.includes('EMAIL_NOT_FOUND') || msg.includes('INVALID_LOGIN_CREDENTIALS')) {
+            const up = await call('accounts:signUp');
+            if (up.ok) res = up;
+            else if ((up.data?.error?.message || '').includes('EMAIL_EXISTS')) {
+              return { ok: false, error: '密碼錯誤，請確認家庭帳號密碼' };
+            } else {
+              return { ok: false, error: up.data?.error?.message || '登入失敗' };
+            }
+          } else {
+            return { ok: false, error: msg || '登入失敗' };
+          }
+        }
+        const d = res.data;
+        const expSec = parseInt(d.expiresIn || '3600', 10);
+        return {
+          ok: true,
+          uid: d.localId,
+          idToken: d.idToken,
+          refreshToken: d.refreshToken,
+          expiresAt: Date.now() + Math.max(60, expSec - 300) * 1000
+        };
+      }
+
+      async function getValidSession() {
+        if (!cfg.apiKey || !cfg.uid || !cfg.refreshToken) return null;
+        if (cfg.idToken && Date.now() < cfg.expiresAt) {
+          return { uid: cfg.uid, idToken: cfg.idToken };
+        }
+        try {
+          const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(cfg.apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(cfg.refreshToken)}`
+          });
+          if (!r.ok) return null;
+          const d = await r.json();
+          cfg.idToken = d.id_token;
+          cfg.refreshToken = d.refresh_token || cfg.refreshToken;
+          cfg.uid = d.user_id || cfg.uid;
+          cfg.expiresAt = Date.now() + Math.max(60, parseInt(d.expires_in || '3600', 10) - 300) * 1000;
+          saveCfg();
+          return { uid: cfg.uid, idToken: cfg.idToken };
+        } catch (e) {
+          return null;
+        }
+      }
+
+      async function resolveEndpoint(pathUnderFamily) {
+        if (!cfg.fbUrl) return null;
+        const base = cfg.fbUrl.replace(/\/+$/, '');
+        const sess = await getValidSession();
+        if (!sess) return null;
+        return `${base}/families/${sess.uid}/${pathUnderFamily}.json?auth=${encodeURIComponent(sess.idToken)}`;
+      }
+
+      // ---- Distance & Geofence Check ----
+      function distanceMeters(lat1, lng1, lat2, lng2) {
+        const R = 6371000;
+        const toRad = d => d * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function formatAgo(ts) {
+        if (!ts) return '未知';
+        const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+        if (sec < 60) return `${sec}秒前`;
+        if (sec < 3600) return `${Math.floor(sec / 60)}分鐘前`;
+        return `${Math.floor(sec / 3600)}小時前`;
+      }
+
+      function formatClock(ts) {
+        const d = new Date(ts);
+        return d.toTimeString().slice(0, 5);
+      }
+
+      function pushAlert(type, title, detail) {
+        cfg.alerts = cfg.alerts || [];
+        cfg.alerts.unshift({ type, title, detail, time: Date.now() });
+        if (cfg.alerts.length > 40) cfg.alerts.pop();
+        saveCfg();
+        showToast(title);
+      }
+
+      function checkMemberAlerts(m) {
+        if (m.id === cfg.deviceId) return;
+        // Geofence
+        if (zones.length > 0) {
+          cfg.zoneStates = cfg.zoneStates || {};
+          const prevId = cfg.zoneStates[m.id];
+          const hasBefore = Object.prototype.hasOwnProperty.call(cfg.zoneStates, m.id);
+          const curZone = zones.find(z => distanceMeters(m.lat, m.lng, z.lat, z.lng) <= z.radius);
+          const newId = curZone ? curZone.id : '';
+          cfg.zoneStates[m.id] = newId;
+          if (hasBefore && prevId !== newId) {
+            if (prevId) {
+              const pz = zones.find(z => z.id === prevId);
+              if (pz) pushAlert('leave', `🟠 ${m.name} 離開了 ${pz.name}`, `電量 ${m.bat}%`);
+            }
+            if (curZone) {
+              pushAlert('arrive', `🟢 ${m.name} 已抵達 ${curZone.name}`, `安全區確認 · 電量 ${m.bat}%`);
+            }
+          }
+        }
+        // SOS
+        if (m.sos) {
+          cfg.notifiedSos = cfg.notifiedSos || {};
+          const ts = m.sosTime || m.time || Date.now();
+          if (ts > (cfg.notifiedSos[m.id] || 0)) {
+            cfg.notifiedSos[m.id] = ts;
+            pushAlert('sos', `🚨 緊急 SOS：${m.name} 請求協助！`, `電量 ${m.bat}%`);
+          }
+        }
+        saveCfg();
+      }
+
+      // ---- Cloud Sync ----
+      async function syncFromCloud() {
+        const mUrl = await resolveEndpoint('members');
+        const zUrl = await resolveEndpoint('zones');
+        updateHeaderStatus();
+        if (!mUrl) return;
+
+        try {
+          const [mRes, zRes] = await Promise.all([fetch(mUrl), fetch(zUrl)]);
+          if (zRes.ok) {
+            const zData = await zRes.json();
+            zones = Array.isArray(zData) ? zData.filter(Boolean) : [];
+          }
+          if (mRes.ok) {
+            const mData = await mRes.json();
+            const list = [];
+            if (mData && typeof mData === 'object') {
+              Object.keys(mData).forEach(id => {
+                const o = mData[id];
+                if (!o || typeof o.lat !== 'number') return;
+                list.push({
+                  id,
+                  name: o.name || '家人',
+                  emoji: o.emoji || '👦',
+                  lat: o.lat,
+                  lng: o.lng,
+                  bat: typeof o.bat === 'number' ? o.bat : 100,
+                  charging: !!o.charging,
+                  speed: o.speed || 0,
+                  time: o.time || 0,
+                  sos: !!o.sos,
+                  sosTime: o.sosTime || 0,
+                  trail: Array.isArray(o.trail) ? o.trail.map(p => [p.lat, p.lng]) : []
+                });
+              });
+            }
+            list.sort((a, b) => b.time - a.time);
+            members = list;
+            members.forEach(checkMemberAlerts);
+            renderAll();
+          }
+        } catch (e) {}
+      }
+
+      async function saveZonesToCloud() {
+        const zUrl = await resolveEndpoint('zones');
+        if (!zUrl) { showToast('請先在 ⚙️ 登入家庭帳號'); return; }
+        await fetch(zUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(zones)
+        });
+      }
+
+      async function clearAllSos() {
+        const sosMembers = members.filter(m => m.sos);
+        for (const m of sosMembers) {
+          const url = await resolveEndpoint(`members/${m.id}`);
+          if (url) {
+            await fetch(url, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sos: false, sosTime: 0 })
+            });
+          }
+        }
+        showToast('已解除 SOS 緊急警報');
+        syncFromCloud();
+      }
+
+      // ---- Render Map & UI ----
+      function updateHeaderStatus() {
+        const badge = document.getElementById('statusBadge');
+        const sub = document.getElementById('subText');
+        const loggedIn = !!(cfg.fbUrl && cfg.apiKey && cfg.uid && cfg.refreshToken);
+        if (loggedIn) {
+          badge.textContent = '🔒 已連線';
+          badge.classList.add('ok');
+          sub.textContent = `${cfg.email} · 每 10 秒自動同步`;
+        } else {
+          badge.textContent = '未連線';
+          badge.classList.remove('ok');
+          sub.textContent = '點右上角 ⚙️ 登入與 Android 相同的家庭帳號';
+        }
+        document.getElementById('btnTrails').classList.toggle('dim', !cfg.showTrails);
+      }
+
+      function renderAll() {
+        updateHeaderStatus();
+        renderMap();
+        renderAvatarStrip();
+        renderSosBanner();
+      }
+
+      function renderSosBanner() {
+        const sosList = members.filter(m => m.sos);
+        const banner = document.getElementById('sosBanner');
+        if (sosList.length > 0) {
+          document.getElementById('sosBannerText').textContent = `🚨 緊急 SOS：${sosList.map(m => m.name).join('、')} 請求協助！`;
+          banner.classList.add('show');
+        } else {
+          banner.classList.remove('show');
+        }
+      }
+
+      function renderAvatarStrip() {
+        const strip = document.getElementById('avatarStrip');
+        strip.innerHTML = '';
+        if (!members.length) {
+          strip.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 4px;">尚無家庭成員定位資料，請先確認已登入且小孩端已開啟定位</div>';
+          return;
+        }
+        members.forEach((m, idx) => {
+          const color = m.sos ? '#EF4444' : PALETTE[idx % PALETTE.length];
+          const chip = document.createElement('div');
+          chip.className = 'member-chip';
+          chip.innerHTML = `
+            <div class="member-circle" style="border-color:${color}">${m.emoji}</div>
+            <div class="member-chip-name" style="color:${m.sos ? '#dc2626' : 'var(--text)'}">${m.sos ? '🚨' : ''}${escapeHtml(m.name)}</div>
+            <div class="member-chip-bat">${m.bat}%${m.charging ? '⚡' : ''} · ${formatAgo(m.time)}</div>
+          `;
+          chip.onclick = () => {
+            map.flyTo([m.lat, m.lng], 16, { duration: 0.55 });
+            document.getElementById('statusLine').textContent =
+              `${m.emoji} ${m.name}｜電量 ${m.bat}%${m.charging ? '⚡' : ''}｜${m.speed.toFixed(1)} km/h｜更新於 ${formatAgo(m.time)}`;
+          };
+          strip.appendChild(chip);
+        });
+        const top = members[0];
+        document.getElementById('statusLine').textContent =
+          `最新動態：${top.emoji} ${top.name}（${top.bat}%${top.charging ? '⚡' : ''} · ${formatAgo(top.time)}）`;
+      }
+
+      function renderMap() {
+        memberLayers.forEach(l => map.removeLayer(l));
+        zoneLayers.forEach(l => map.removeLayer(l));
+        trailLayers.forEach(l => map.removeLayer(l));
+        memberLayers = []; zoneLayers = []; trailLayers = []; lastBounds = [];
+
+        zones.forEach(z => {
+          const c = L.circle([z.lat, z.lng], {
+            radius: z.radius || 150, color: '#10B981', weight: 2,
+            dashArray: '6, 6', fillColor: '#10B981', fillOpacity: 0.14
+          }).addTo(map);
+          c.bindTooltip(`📍 ${z.name} (${z.radius || 150}m)`, { permanent: true, direction: 'top' });
+          zoneLayers.push(c);
+        });
+
+        members.forEach((m, idx) => {
+          const color = m.sos ? '#EF4444' : PALETTE[idx % PALETTE.length];
+          if (cfg.showTrails && m.trail.length >= 2) {
+            const poly = L.polyline(m.trail, { color, weight: 4, opacity: 0.78, dashArray: '8, 6' }).addTo(map);
+            trailLayers.push(poly);
+          }
+          const batColor = m.bat <= 20 ? '#EF4444' : (m.bat <= 45 ? '#F59E0B' : '#10B981');
+          const html = `
+            <div class="whoo-pin-wrap">
+              <div class="whoo-pulse" style="background:${color};"></div>
+              <div class="whoo-avatar-box" style="border-color:${color};">
+                <span>${m.emoji}</span>
+                <div class="whoo-bat" style="background:${batColor};">${m.bat}%${m.charging ? '⚡' : ''}</div>
+              </div>
+              <div class="whoo-arrow" style="border-top: 8px solid ${color};"></div>
+              <div class="whoo-name ${m.sos ? 'whoo-name-sos' : ''}" style="border-color:${color};">
+                ${m.sos ? '🚨 SOS ' : ''}${escapeHtml(m.name)}
+              </div>
+            </div>`;
+          const marker = L.marker([m.lat, m.lng], { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }) }).addTo(map);
+          marker.bindPopup(`<b>${m.emoji} ${escapeHtml(m.name)}</b><br/>電量：${m.bat}%${m.charging ? '（充電中）' : ''}<br/>速度：${m.speed.toFixed(1)} km/h<br/>更新：${formatAgo(m.time)}`);
+          memberLayers.push(marker);
+          lastBounds.push([m.lat, m.lng]);
+        });
+
+        if (firstFit && lastBounds.length > 0) {
+          firstFit = false;
+          if (lastBounds.length === 1) map.setView(lastBounds[0], 16);
+          else map.fitBounds(lastBounds, { padding: [70, 120] });
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      // ---- Interactions ----
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.onclick = () => document.getElementById(btn.dataset.close).classList.remove('show');
+      });
+
+      document.getElementById('btnLayer').onclick = () => {
+        layerIdx = (layerIdx + 1) % layers.length;
+        map.removeLayer(activeLayer);
+        activeLayer = layers[layerIdx].addTo(map);
+        showToast(`地圖切換：${layerNames[layerIdx]}`);
+      };
+
+      document.getElementById('btnTrails').onclick = () => {
+        cfg.showTrails = !cfg.showTrails;
+        saveCfg();
+        renderAll();
+        showToast(cfg.showTrails ? '已顯示移動足跡' : '已隱藏移動足跡');
+      };
+
+      document.getElementById('btnFitAll').onclick = () => {
+        syncFromCloud();
+        if (lastBounds.length === 1) map.flyTo(lastBounds[0], 16, { duration: 0.5 });
+        else if (lastBounds.length > 1) map.fitBounds(lastBounds, { padding: [70, 120] });
+        showToast('已重新整理並全覽家人');
+      };
+
+      document.getElementById('btnSosLocate').onclick = () => {
+        const s = members.find(m => m.sos);
+        if (s) map.flyTo([s.lat, s.lng], 17, { duration: 0.5 });
+      };
+      document.getElementById('btnSosClear').onclick = clearAllSos;
+
+      // Parent manual GPS check-in
+      document.getElementById('btnCheckIn').onclick = async () => {
+        const url = await resolveEndpoint(`members/${cfg.deviceId}`);
+        if (!url) { showToast('請先點右上角 ⚙️ 登入家庭帳號'); return; }
+        if (!navigator.geolocation) { showToast('此瀏覽器不支援 GPS 定位'); return; }
+        showToast('正在取得您的 iPhone 位置...');
+        navigator.geolocation.getCurrentPosition(async pos => {
+          const payload = {
+            name: cfg.name || '家長',
+            emoji: cfg.emoji || '👩',
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            acc: pos.coords.accuracy || 15,
+            bat: 100,
+            charging: false,
+            speed: Math.max(0, (pos.coords.speed || 0) * 3.6),
+            time: Date.now(),
+            sos: false,
+            sosTime: 0,
+            trail: []
+          };
+          const r = await fetch(url, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (r.ok) {
+            showToast('已更新您的位置給全家人！');
+            syncFromCloud();
+          } else {
+            showToast('上傳失敗，請檢查網路或安全規則');
+          }
+        }, () => showToast('無法取得定位，請允許 Safari 位置權限'), { enableHighAccuracy: true, timeout: 8000 });
+      };
+
+      // Settings Modal
+      document.getElementById('btnOpenSettings').onclick = () => {
+        document.getElementById('inName').value = cfg.name || '媽媽';
+        document.getElementById('inEmoji').value = cfg.emoji || '👩';
+        document.getElementById('inFbUrl').value = cfg.fbUrl || '';
+        document.getElementById('inApiKey').value = cfg.apiKey || '';
+        document.getElementById('inEmail').value = cfg.email || '';
+        document.getElementById('inPassword').value = '';
+        const loggedIn = !!(cfg.fbUrl && cfg.apiKey && cfg.uid && cfg.refreshToken);
+        document.getElementById('authStatusBox').textContent = loggedIn
+          ? `🔒 已安全登入：${cfg.email}（Token 自動續期中）`
+          : '⚠️ 尚未登入，請填入與 Android 端相同的 Firebase 資料與家庭帳密';
+        document.getElementById('btnLogout').style.display = loggedIn ? 'inline-flex' : 'none';
+        document.getElementById('settingsModal').classList.add('show');
+      };
+
+      document.getElementById('btnSaveSettings').onclick = async () => {
+        cfg.name = document.getElementById('inName').value.trim() || '媽媽';
+        cfg.emoji = document.getElementById('inEmoji').value;
+        cfg.fbUrl = document.getElementById('inFbUrl').value.trim().replace(/\/+$/, '');
+        cfg.apiKey = document.getElementById('inApiKey').value.trim();
+        cfg.email = document.getElementById('inEmail').value.trim();
+        const pw = document.getElementById('inPassword').value;
+        saveCfg();
+
+        if (cfg.apiKey && cfg.email && pw) {
+          showToast('正在驗證家庭帳號...');
+          const res = await signInOrRegister(cfg.apiKey, cfg.email, pw);
+          if (!res.ok) {
+            showToast(`登入失敗：${res.error}`);
+            return;
+          }
+          cfg.uid = res.uid;
+          cfg.idToken = res.idToken;
+          cfg.refreshToken = res.refreshToken;
+          cfg.expiresAt = res.expiresAt;
+          saveCfg();
+          showToast('已安全登入！正在載入家人位置...');
+        } else {
+          showToast('設定已儲存');
+        }
+        document.getElementById('settingsModal').classList.remove('show');
+        firstFit = true;
+        syncFromCloud();
+      };
+
+      document.getElementById('btnLogout').onclick = () => {
+        cfg.uid = ''; cfg.idToken = ''; cfg.refreshToken = ''; cfg.expiresAt = 0;
+        saveCfg();
+        members = []; zones = [];
+        document.getElementById('settingsModal').classList.remove('show');
+        renderAll();
+        showToast('已登出家庭帳號');
+      };
+
+      // Safe Zones Modal
+      function openZonesModal() {
+        const list = document.getElementById('zonesList');
+        list.innerHTML = '';
+        if (!zones.length) {
+          list.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:12px 0;">目前尚未設定任何安全區，點下方按鈕在地圖上新增。</div>';
+        } else {
+          zones.forEach(z => {
+            const row = document.createElement('div');
+            row.className = 'zone-item';
+            row.innerHTML = `
+              <div style="cursor:pointer;flex:1;">
+                <div style="font-weight:700;">📍 ${escapeHtml(z.name)}</div>
+                <div style="font-size:11px;color:var(--muted);">半徑 ${z.radius || 150} 公尺</div>
+              </div>
+              <button class="btn-danger-sm">刪除</button>
+            `;
+            row.firstElementChild.onclick = () => {
+              document.getElementById('zonesModal').classList.remove('show');
+              map.flyTo([z.lat, z.lng], 16, { duration: 0.5 });
+            };
+            row.querySelector('.btn-danger-sm').onclick = async () => {
+              zones = zones.filter(item => item.id !== z.id);
+              await saveZonesToCloud();
+              renderMap();
+              openZonesModal();
+              showToast(`已刪除安全區「${z.name}」`);
+            };
+            list.appendChild(row);
+          });
+        }
+        document.getElementById('zonesModal').classList.add('show');
+      }
+      document.getElementById('btnZones').onclick = openZonesModal;
+
+      document.getElementById('btnAddZoneOnMap').onclick = () => {
+        document.getElementById('zonesModal').classList.remove('show');
+        addingZoneMode = true;
+        document.getElementById('modeBanner').classList.add('show');
+      };
+      document.getElementById('btnCancelZoneMode').onclick = () => {
+        addingZoneMode = false;
+        document.getElementById('modeBanner').classList.remove('show');
+      };
+
+      map.on('click', async e => {
+        if (!addingZoneMode) return;
+        addingZoneMode = false;
+        document.getElementById('modeBanner').classList.remove('show');
+        const name = prompt('請輸入安全區名稱（例如：家裡、學校、安親班）：', '學校');
+        if (!name || !name.trim()) return;
+        const rStr = prompt('請輸入警戒半徑（公尺，建議 100～300）：', '150');
+        const radius = Math.min(2000, Math.max(30, parseInt(rStr || '150', 10) || 150));
+        zones.push({ id: 'z_' + Date.now(), name: name.trim(), lat: e.latlng.lat, lng: e.latlng.lng, radius });
+        await saveZonesToCloud();
+        renderMap();
+        showToast(`已新增安全區「${name.trim()}」並同步給全家人`);
+      });
+
+      // Alerts Modal
+      document.getElementById('btnAlerts').onclick = () => {
+        const list = document.getElementById('alertsList');
+        list.innerHTML = '';
+        if (!cfg.alerts || !cfg.alerts.length) {
+          list.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:12px 0;">目前尚無安全區進出或 SOS 通知紀錄</div>';
+        } else {
+          cfg.alerts.forEach(a => {
+            const row = document.createElement('div');
+            row.className = 'alert-item';
+            row.innerHTML = `
+              <div>
+                <div style="font-weight:700;">${escapeHtml(a.title)}</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:2px;">${escapeHtml(a.detail)}</div>
+              </div>
+              <div style="font-size:11px;color:var(--muted);font-family:ui-monospace,monospace;">${formatClock(a.time)}</div>
+            `;
+            list.appendChild(row);
+          });
+        }
+        document.getElementById('alertsModal').classList.add('show');
+      };
+
+      document.getElementById('btnClearAlerts').onclick = () => {
+        cfg.alerts = [];
+        saveCfg();
+        document.getElementById('alertsModal').classList.remove('show');
+        showToast('已清除通知紀錄');
+      };
+
+      // ---- Init & 10s Polling ----
+      renderAll();
+      syncFromCloud();
+      setInterval(syncFromCloud, 10000);
+    })();
+  </script>
+</body>
+</html>
