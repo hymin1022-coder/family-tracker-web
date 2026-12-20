@@ -531,6 +531,17 @@
           : `${m.bat}%${m.charging ? '⚡' : ''}`;
       }
 
+      // Battery and location can update at different times (OwnTracks
+      // battery vs web check-in location). When they differ, label the
+      // battery's own age instead of pairing it with the location time,
+      // so "80% · 1分鐘前" never implies the battery is that fresh.
+      function formatBatChip(m) {
+        if (m.batTime && Math.abs((m.time || 0) - m.batTime) >= 120000) {
+          return `${formatBat(m)} · 電量${formatAgo(m.batTime)}`;
+        }
+        return `${formatBat(m)} · ${formatAgo(m.time)}`;
+      }
+
       function checkMemberAlerts(m) {
         if (m.id === cfg.deviceId) return;
         // Geofence
@@ -704,7 +715,7 @@
             <div class="member-circle" style="border-color:${color}">${m.emoji}</div>
             <div class="member-chip-name" style="color:${m.sos ? '#dc2626' : 'var(--text)'}">${m.sos ? '🚨' : ''}${escapeHtml(m.name)}</div>
             <div class="member-chip-bat" style="color:${motion.moving ? motion.color : 'var(--muted)'};font-weight:${motion.moving ? '700' : '400'};">
-              ${motion.moving ? motion.text : `${formatBat(m)} · ${formatAgo(m.time)}`}
+              ${motion.moving ? motion.text : formatBatChip(m)}
             </div>
           `;
           chip.onclick = () => {
@@ -717,7 +728,7 @@
         const top = members[0];
         const topMotion = getMotionInfo(top.speed);
         document.getElementById('statusLine').textContent =
-          `最新動態：${top.emoji} ${top.name}｜${topMotion.moving ? topMotion.text : '📍 停留中'}｜${formatBat(top)} · ${formatAgo(top.time)}`;
+          `最新動態：${top.emoji} ${top.name}｜${topMotion.moving ? topMotion.text : '📍 停留中'}｜${formatBatChip(top)}｜位置${formatAgo(top.time)}`;
       }
 
       function renderMap() {
@@ -766,7 +777,7 @@
             `狀態：${motion.icon} ${motion.label}（${m.speed.toFixed(1)} km/h）<br/>` +
             `電量：${formatBat(m)}${m.charging ? '（充電中）' : ''}` +
             (m.batTime ? `（電量更新於 ${formatAgo(m.batTime)}）` : '') + `<br/>` +
-            `更新：${formatAgo(m.time)}<br/>` +
+            `位置更新：${formatAgo(m.time)}<br/>` +
             `<button onclick="window.deleteMemberById('${m.id}')" style="margin-top:6px;padding:4px 8px;border:none;border-radius:8px;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">移除此重複/舊裝置</button>`
           );
           memberLayers.push(marker);
