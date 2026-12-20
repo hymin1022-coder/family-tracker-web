@@ -834,7 +834,15 @@
 
       // Parent manual GPS check-in
       document.getElementById('btnCheckIn').onclick = async () => {
-        const url = await resolveEndpoint(`members/${cfg.deviceId}`);
+        // Merge into the OwnTracks member of the same name when one exists
+        // (e.g. iPhone reporting via OwnTracks for real battery): writing to
+        // that record updates the same person instead of recreating a
+        // duplicate web member with a fake battery after it was deleted.
+        const ownTracksTwin = members.find(m =>
+          m.source === 'owntracks' && m.id !== cfg.deviceId &&
+          (m.name || '').trim() === (cfg.name || '').trim());
+        const targetId = ownTracksTwin ? ownTracksTwin.id : cfg.deviceId;
+        const url = await resolveEndpoint(`members/${targetId}`);
         if (!url) { showToast('請先點右上角 ⚙️ 登入家庭帳號'); return; }
         if (!navigator.geolocation) { showToast('此瀏覽器不支援 GPS 定位'); return; }
         showToast('正在取得您的 iPhone 位置...');
