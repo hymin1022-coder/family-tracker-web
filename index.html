@@ -525,6 +525,12 @@
         showToast(title);
       }
 
+      function formatBat(m) {
+        return (m.bat === null || m.bat === undefined)
+          ? '--%'
+          : `${m.bat}%${m.charging ? '⚡' : ''}`;
+      }
+
       function checkMemberAlerts(m) {
         if (m.id === cfg.deviceId) return;
         // Geofence
@@ -538,10 +544,10 @@
           if (hasBefore && prevId !== newId) {
             if (prevId) {
               const pz = zones.find(z => z.id === prevId);
-              if (pz) pushAlert('leave', `🟠 ${m.name} 離開了 ${pz.name}`, `電量 ${m.bat}%`);
+              if (pz) pushAlert('leave', `🟠 ${m.name} 離開了 ${pz.name}`, `電量 ${formatBat(m)}`);
             }
             if (curZone) {
-              pushAlert('arrive', `🟢 ${m.name} 已抵達 ${curZone.name}`, `安全區確認 · 電量 ${m.bat}%`);
+              pushAlert('arrive', `🟢 ${m.name} 已抵達 ${curZone.name}`, `安全區確認 · 電量 ${formatBat(m)}`);
             }
           }
         }
@@ -551,7 +557,7 @@
           const ts = m.sosTime || m.time || Date.now();
           if (ts > (cfg.notifiedSos[m.id] || 0)) {
             cfg.notifiedSos[m.id] = ts;
-            pushAlert('sos', `🚨 緊急 SOS：${m.name} 請求協助！`, `電量 ${m.bat}%`);
+            pushAlert('sos', `🚨 緊急 SOS：${m.name} 請求協助！`, `電量 ${formatBat(m)}`);
           }
         }
         saveCfg();
@@ -583,7 +589,9 @@
                   emoji: o.emoji || '👦',
                   lat: o.lat,
                   lng: o.lng,
-                  bat: typeof o.bat === 'number' ? o.bat : 100,
+                  bat: typeof o.bat === 'number' ? Math.max(0, Math.min(100, Math.round(o.bat))) : null,
+                  batTime: typeof o.batTime === 'number' ? o.batTime : null,
+                  source: o.source || '',
                   charging: !!o.charging,
                   speed: o.speed || 0,
                   time: o.time || 0,
@@ -696,20 +704,20 @@
             <div class="member-circle" style="border-color:${color}">${m.emoji}</div>
             <div class="member-chip-name" style="color:${m.sos ? '#dc2626' : 'var(--text)'}">${m.sos ? '🚨' : ''}${escapeHtml(m.name)}</div>
             <div class="member-chip-bat" style="color:${motion.moving ? motion.color : 'var(--muted)'};font-weight:${motion.moving ? '700' : '400'};">
-              ${motion.moving ? motion.text : `${m.bat}%${m.charging ? '⚡' : ''} · ${formatAgo(m.time)}`}
+              ${motion.moving ? motion.text : `${formatBat(m)} · ${formatAgo(m.time)}`}
             </div>
           `;
           chip.onclick = () => {
             map.flyTo([m.lat, m.lng], 16, { duration: 0.55 });
             document.getElementById('statusLine').textContent =
-              `${m.emoji} ${m.name}｜${motion.moving ? motion.text : '📍 停留中'}｜電量 ${m.bat}%${m.charging ? '⚡' : ''}｜更新於 ${formatAgo(m.time)}`;
+              `${m.emoji} ${m.name}｜${motion.moving ? motion.text : '📍 停留中'}｜電量 ${formatBat(m)}｜更新於 ${formatAgo(m.time)}`;
           };
           strip.appendChild(chip);
         });
         const top = members[0];
         const topMotion = getMotionInfo(top.speed);
         document.getElementById('statusLine').textContent =
-          `最新動態：${top.emoji} ${top.name}｜${topMotion.moving ? topMotion.text : '📍 停留中'}｜${top.bat}%${top.charging ? '⚡' : ''} · ${formatAgo(top.time)}`;
+          `最新動態：${top.emoji} ${top.name}｜${topMotion.moving ? topMotion.text : '📍 停留中'}｜${formatBat(top)} · ${formatAgo(top.time)}`;
       }
 
       function renderMap() {
@@ -734,7 +742,7 @@
             const poly = L.polyline(m.trail, { color, weight: 4, opacity: 0.78, dashArray: '8, 6' }).addTo(map);
             trailLayers.push(poly);
           }
-          const batColor = m.bat <= 20 ? '#EF4444' : (m.bat <= 45 ? '#F59E0B' : '#10B981');
+          const batColor = m.bat === null ? '#64748B' : (m.bat <= 20 ? '#EF4444' : (m.bat <= 45 ? '#F59E0B' : '#10B981'));
           const pulseDur = motion.moving ? '1.1s' : '1.8s';
           const speedPillHtml = motion.moving
             ? `<div class="whoo-speed-pill" style="background:${motion.color};">${motion.text}</div>`
@@ -744,7 +752,7 @@
               <div class="whoo-pulse" style="background:${color};animation-duration:${pulseDur};"></div>
               <div class="whoo-avatar-box" style="border-color:${color};">
                 <span>${m.emoji}</span>
-                <div class="whoo-bat" style="background:${batColor};">${m.bat}%${m.charging ? '⚡' : ''}</div>
+                <div class="whoo-bat" style="background:${batColor};">${formatBat(m)}</div>
               </div>
               <div class="whoo-arrow" style="border-top: 8px solid ${color};"></div>
               <div class="whoo-name ${m.sos ? 'whoo-name-sos' : ''}" style="border-color:${color};">
@@ -756,7 +764,8 @@
           marker.bindPopup(
             `<b>${m.emoji} ${escapeHtml(m.name)}</b><br/>` +
             `狀態：${motion.icon} ${motion.label}（${m.speed.toFixed(1)} km/h）<br/>` +
-            `電量：${m.bat}%${m.charging ? '（充電中）' : ''}<br/>` +
+            `電量：${formatBat(m)}${m.charging ? '（充電中）' : ''}` +
+            (m.batTime ? `（電量更新於 ${formatAgo(m.batTime)}）` : '') + `<br/>` +
             `更新：${formatAgo(m.time)}<br/>` +
             `<button onclick="window.deleteMemberById('${m.id}')" style="margin-top:6px;padding:4px 8px;border:none;border-radius:8px;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">移除此重複/舊裝置</button>`
           );
@@ -767,7 +776,7 @@
         window.deleteMemberById = async function(memberId) {
           const target = members.find(x => x.id === memberId);
           if (!target) return;
-          if (!confirm(`確定要移除「${target.name}」（電量 ${target.bat}%，${formatAgo(target.time)}）這筆重複或舊裝置紀錄嗎？`)) return;
+          if (!confirm(`確定要移除「${target.name}」（電量 ${formatBat(target)}，${formatAgo(target.time)}）這筆重複或舊裝置紀錄嗎？`)) return;
           const url = await resolveEndpoint(`members/${memberId}`);
           if (!url) return;
           const r = await fetch(url, { method: 'DELETE' });
@@ -836,16 +845,13 @@
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
             acc: pos.coords.accuracy || 15,
-            bat: 100,
-            charging: false,
+            // Safari cannot read real battery: do not write bat/charging here,
+            // so OwnTracks' real battery value is never overwritten with a fake 100%.
             speed: Math.max(0, (pos.coords.speed || 0) * 3.6),
-            time: Date.now(),
-            sos: false,
-            sosTime: 0,
-            trail: []
+            time: Date.now()
           };
           const r = await fetch(url, {
-            method: 'PUT',
+            method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
