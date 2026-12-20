@@ -839,7 +839,8 @@
         // that record updates the same person instead of recreating a
         // duplicate web member with a fake battery after it was deleted.
         const ownTracksTwin = members.find(m =>
-          m.source === 'owntracks' && m.id !== cfg.deviceId &&
+          (m.source === 'owntracks' || m.id.startsWith('owntracks_') || m.batTime) &&
+          m.id !== cfg.deviceId &&
           (m.name || '').trim() === (cfg.name || '').trim());
         const targetId = ownTracksTwin ? ownTracksTwin.id : cfg.deviceId;
         const url = await resolveEndpoint(`members/${targetId}`);
