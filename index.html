@@ -1082,26 +1082,44 @@
         updateAvatarPreview(m ? m.avatarUrl : (cfg.avatarUrl || ''), m ? m.emoji : document.getElementById('inEmoji').value);
       };
 
-      // ---- Home Address Geocoding (Nominatim -> 🏠 家裡 Safe Zone) ----
+      // ---- Home Address Geocoding (ArcGIS Taiwan Geocoder -> Nominatim fallback -> 🏠 家裡) ----
       async function geocodeAndSetHome(rawAddress) {
         const addr = (rawAddress || '').trim();
         if (!addr) { showToast('請先輸入住家地址'); return; }
-        showToast('正在查詢住家地址座標...');
+        showToast('正在查詢台灣住家地址座標...');
         try {
-          const query = async (withTw) => {
-            const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1${withTw ? '&countrycodes=tw' : ''}&q=${encodeURIComponent(addr)}`;
-            const r = await fetch(url, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } });
-            return r.ok ? r.json() : [];
-          };
-          let list = await query(true);
-          if (!list || !list.length) list = await query(false);
-          if (!list || !list.length) {
-            showToast('找不到這個地址，請試著縮短為「縣市＋區＋路名門牌」');
+          let lat = null, lng = null, matchedLabel = addr;
+          // 1. ArcGIS World Geocoding (accurate for Taiwan 巷/弄/號, free & no API key)
+          try {
+            const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&sourceCountry=TWN&SingleLine=${encodeURIComponent(addr)}`;
+            const ar = await fetch(arcUrl);
+            if (ar.ok) {
+              const ad = await ar.json();
+              const cand = ad && Array.isArray(ad.candidates) && ad.candidates[0];
+              if (cand && cand.location && (cand.score || 0) >= 60) {
+                lat = cand.location.y;
+                lng = cand.location.x;
+                matchedLabel = cand.address || addr;
+              }
+            }
+          } catch (e) {}
+
+          // 2. Fallback: Nominatim
+          if (lat === null || lng === null) {
+            const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&q=${encodeURIComponent(addr)}`;
+            const nr = await fetch(nomUrl, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } });
+            const list = nr.ok ? await nr.json() : [];
+            if (list && list.length) {
+              lat = parseFloat(list[0].lat);
+              lng = parseFloat(list[0].lon);
+            }
+          }
+
+          if (lat === null || lng === null || isNaN(lat) || isNaN(lng)) {
+            showToast('找不到這個地址，請確認「縣市＋區＋路名門牌」是否完整');
             return;
           }
-          const hit = list[0];
-          const lat = parseFloat(hit.lat);
-          const lng = parseFloat(hit.lon);
+
           cfg.homeAddress = addr;
           saveCfg();
           document.getElementById('inHomeAddress').value = addr;
@@ -1116,7 +1134,7 @@
           renderMap();
           if (document.getElementById('zonesModal').classList.contains('show')) openZonesModal();
           map.flyTo([lat, lng], 16, { duration: 0.6 });
-          showToast(`已設定「🏠 家裡」安全區並同步給全家人！`);
+          showToast(`已定位「${matchedLabel}」並設為 🏠 家裡！`);
         } catch (e) {
           showToast('地址查詢失敗，請檢查網路連線');
         }
