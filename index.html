@@ -173,10 +173,27 @@
     }
     .member-chip:active { background: rgba(37,99,235,0.08); }
     .member-circle {
-      width: 46px; height: 46px; border-radius: 50%; background: #fff;
+      width: 46px; height: 46px; border-radius: 50%; background: #fff; overflow: hidden;
       display: flex; align-items: center; justify-content: center; font-size: 22px;
       border: 3px solid #3b82f6; box-shadow: 0 2px 8px rgba(15,23,42,0.12);
     }
+    .whoo-avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+    .avatar-upload-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+    .avatar-preview {
+      width: 52px; height: 52px; border-radius: 50%; border: 2.5px solid var(--primary);
+      background: #f8fafc; overflow: hidden; display: flex; align-items: center; justify-content: center;
+      font-size: 24px; flex-shrink: 0;
+    }
+    .tl-stats {
+      display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px;
+      background: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px; margin-bottom: 10px;
+    }
+    .tl-item {
+      padding: 9px 11px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 7px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12px; cursor: pointer;
+    }
+    .tl-item:active { background: #eff6ff; }
     .member-chip-name { font-size: 11px; font-weight: 700; margin-top: 3px; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .member-chip-bat { font-size: 10px; color: var(--muted); font-family: ui-monospace, monospace; }
 
@@ -186,12 +203,13 @@
     }
     .btn-row { display: flex; gap: 6px; margin-top: 10px; }
     .btn {
-      border: none; border-radius: 20px; padding: 10px 12px; font-size: 12px; font-weight: 700;
-      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      border: none; border-radius: 20px; padding: 10px 10px; font-size: 12px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      white-space: nowrap;
     }
-    .btn-primary { flex: 1.3; background: var(--primary); color: #fff; }
+    .btn-primary { flex: 1.2; background: var(--primary); color: #fff; }
     .btn-tonal { flex: 1; background: #eff6ff; color: var(--primary); }
-    .btn-ghost { flex: 0.9; background: #f1f5f9; color: var(--text); }
+    .btn-ghost { flex: 0.85; background: #f1f5f9; color: var(--text); }
     .btn:active { opacity: 0.85; }
 
     /* Modal */
@@ -271,6 +289,11 @@
       <span>請點擊地圖任一位置設立安全區</span>
       <button id="btnCancelZoneMode" class="mode-cancel">取消</button>
     </div>
+
+    <div id="timelineBanner" class="mode-banner" style="background:#0f172a;">
+      <span id="timelineBannerText">正在檢視歷史時間軸</span>
+      <button id="btnCloseTimelineRoute" class="mode-cancel">關閉軌跡</button>
+    </div>
   </div>
 
   <!-- Right Floating Controls -->
@@ -286,7 +309,8 @@
     <div id="avatarStrip" class="avatar-strip"></div>
     <div id="statusLine" class="status-line">尚未連接雲端 · 點擊右上角 ⚙️ 登入與 Android 相同的家庭帳號</div>
     <div class="btn-row">
-      <button id="btnCheckIn" class="btn btn-primary">📍 回報我的位置</button>
+      <button id="btnCheckIn" class="btn btn-primary">📍 回報</button>
+      <button id="btnTimeline" class="btn btn-tonal">🕒 時間軸</button>
       <button id="btnZones" class="btn btn-tonal">安全區</button>
       <button id="btnAlerts" class="btn btn-ghost">通知</button>
     </div>
@@ -305,7 +329,7 @@
         <input id="inName" type="text" placeholder="媽媽" />
       </div>
       <div class="field">
-        <label>我的地圖頭像</label>
+        <label>我的地圖頭像（Emoji 預設）</label>
         <select id="inEmoji">
           <option value="👩">👩 媽媽</option>
           <option value="👨">👨 爸爸</option>
@@ -315,6 +339,27 @@
           <option value="👦">👦 男孩</option>
           <option value="😊">😊 笑臉</option>
         </select>
+      </div>
+      <div class="field">
+        <label>上傳真實照片當頭像（選填，自動壓縮同步全家人）</label>
+        <div class="avatar-upload-row">
+          <div id="avatarPreview" class="avatar-preview">👩</div>
+          <div style="flex:1;min-width:0;">
+            <select id="inPhotoTarget" style="margin-bottom:6px;padding:7px 10px;font-size:12px;"></select>
+            <div style="display:flex;gap:6px;">
+              <label for="inAvatarFile" class="btn btn-tonal" style="flex:1;padding:7px 10px;margin:0;cursor:pointer;">📷 選擇照片</label>
+              <button id="btnRemovePhoto" type="button" class="btn btn-ghost" style="flex:0 0 auto;padding:7px 10px;">改回 Emoji</button>
+            </div>
+            <input id="inAvatarFile" type="file" accept="image/*" style="display:none;" />
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label>🏠 住家地址（輸入地址一鍵設為「家裡」安全區）</label>
+        <div style="display:flex;gap:6px;">
+          <input id="inHomeAddress" type="text" placeholder="例如：桃園市桃園區中正路100號" style="flex:1;" />
+          <button id="btnSetHomeAddr" type="button" class="btn btn-tonal" style="flex:0 0 auto;padding:8px 12px;">設為家裡</button>
+        </div>
       </div>
       <div class="field">
         <label>Firebase 資料庫網址（與 Android 端相同）</label>
@@ -339,6 +384,33 @@
     </div>
   </div>
 
+  <!-- Timeline Modal -->
+  <div id="timelineModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title">🕒 成員歷史時間軸</h2>
+        <button class="modal-close" data-close="timelineModal">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <div class="field" style="flex:1;margin:0;">
+          <label>選擇成員</label>
+          <select id="tlMember"></select>
+        </div>
+        <div class="field" style="flex:1;margin:0;">
+          <label>選擇日期</label>
+          <input id="tlDate" type="date" />
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <button id="btnTlToday" type="button" class="btn btn-ghost" style="padding:7px 10px;">今天</button>
+        <button id="btnTlYesterday" type="button" class="btn btn-ghost" style="padding:7px 10px;">昨天</button>
+        <button id="btnTlShowMap" type="button" class="btn btn-primary" style="flex:1.4;padding:7px 10px;">🗺️ 在地圖畫出整天軌跡</button>
+      </div>
+      <div id="tlStats" class="tl-stats">載入中...</div>
+      <div id="tlList"></div>
+    </div>
+  </div>
+
   <!-- Safe Zones Modal -->
   <div id="zonesModal" class="modal-backdrop">
     <div class="modal-card">
@@ -346,8 +418,15 @@
         <h2 class="modal-title">安全區管理（與 Android 同步）</h2>
         <button class="modal-close" data-close="zonesModal">✕</button>
       </div>
+      <div class="field" style="background:#f8fafc;padding:10px;border-radius:14px;border:1px solid #e2e8f0;">
+        <label>🏠 直接輸入住家地址建立「家裡」安全區</label>
+        <div style="display:flex;gap:6px;">
+          <input id="inHomeAddressZone" type="text" placeholder="輸入住家地址（如：台北市大安區仁愛路...）" style="flex:1;font-size:13px;" />
+          <button id="btnSetHomeAddrZone" type="button" class="btn btn-primary" style="flex:0 0 auto;padding:8px 12px;">定位建立</button>
+        </div>
+      </div>
       <div id="zonesList"></div>
-      <button id="btnAddZoneOnMap" class="btn btn-primary" style="width:100%;margin-top:8px;">＋ 在地圖點選位置新增安全區</button>
+      <button id="btnAddZoneOnMap" class="btn btn-tonal" style="width:100%;margin-top:8px;">＋ 在地圖點選位置新增其他安全區</button>
     </div>
   </div>
 
@@ -598,6 +677,7 @@
                   id,
                   name: o.name || '家人',
                   emoji: o.emoji || '👦',
+                  avatarUrl: typeof o.avatarUrl === 'string' ? o.avatarUrl : '',
                   lat: o.lat,
                   lng: o.lng,
                   bat: typeof o.bat === 'number' ? Math.max(0, Math.min(100, Math.round(o.bat))) : null,
@@ -614,7 +694,10 @@
             }
             list.sort((a, b) => b.time - a.time);
             members = list;
-            members.forEach(checkMemberAlerts);
+            members.forEach(m => {
+              checkMemberAlerts(m);
+              maybeRecordHistory(m);
+            });
             renderAll();
           } else {
             const errTxt = await mRes.text().catch(() => '');
@@ -628,6 +711,37 @@
         } catch (e) {
           document.getElementById('statusLine').textContent = '⚠️ 無法連線至資料庫網址，請檢查網址格式（須為 https://...firebasedatabase.app）';
         }
+      }
+
+      const lastRecordedHist = {};
+      function toLocalDateKey(ts) {
+        const d = new Date(ts);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      async function maybeRecordHistory(m) {
+        if (!m || !m.time || typeof m.lat !== 'number') return;
+        const prev = lastRecordedHist[m.id];
+        if (prev) {
+          if (m.time <= prev.time) return;
+          const dist = distanceMeters(prev.lat, prev.lng, m.lat, m.lng);
+          const dtMs = m.time - prev.time;
+          if (dist < 18 && dtMs < 120000) return;
+        }
+        lastRecordedHist[m.id] = { lat: m.lat, lng: m.lng, time: m.time };
+        const dateKey = toLocalDateKey(m.time);
+        const url = await resolveEndpoint(`history/${m.id}/${dateKey}/${m.time}`);
+        if (!url) return;
+        const payload = { lat: m.lat, lng: m.lng, speed: Number(m.speed) || 0, t: m.time };
+        if (typeof m.bat === 'number') payload.bat = m.bat;
+        fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
       }
 
       async function saveZonesToCloud() {
@@ -699,6 +813,13 @@
         return { moving: false, icon: '📍', label: '停留中', color: '#64748b', text: '停留中' };
       }
 
+      function avatarInnerHtml(m) {
+        if (m.avatarUrl && m.avatarUrl.startsWith('data:image/')) {
+          return `<img src="${m.avatarUrl}" class="whoo-avatar-img" alt="" />`;
+        }
+        return `<span>${m.emoji || '👦'}</span>`;
+      }
+
       function renderAvatarStrip() {
         const strip = document.getElementById('avatarStrip');
         strip.innerHTML = '';
@@ -712,7 +833,7 @@
           const chip = document.createElement('div');
           chip.className = 'member-chip';
           chip.innerHTML = `
-            <div class="member-circle" style="border-color:${color}">${m.emoji}</div>
+            <div class="member-circle" style="border-color:${color}">${avatarInnerHtml(m)}</div>
             <div class="member-chip-name" style="color:${m.sos ? '#dc2626' : 'var(--text)'}">${m.sos ? '🚨' : ''}${escapeHtml(m.name)}</div>
             <div class="member-chip-bat" style="color:${motion.moving ? motion.color : 'var(--muted)'};font-weight:${motion.moving ? '700' : '400'};">
               ${motion.moving ? motion.text : formatBatChip(m)}
@@ -762,7 +883,7 @@
             <div class="whoo-pin-wrap">
               <div class="whoo-pulse" style="background:${color};animation-duration:${pulseDur};"></div>
               <div class="whoo-avatar-box" style="border-color:${color};">
-                <span>${m.emoji}</span>
+                ${avatarInnerHtml(m)}
                 <div class="whoo-bat" style="background:${batColor};">${formatBat(m)}</div>
               </div>
               <div class="whoo-arrow" style="border-top: 8px solid ${color};"></div>
@@ -778,7 +899,10 @@
             `電量：${formatBat(m)}${m.charging ? '（充電中）' : ''}` +
             (m.batTime ? `（電量更新於 ${formatAgo(m.batTime)}）` : '') + `<br/>` +
             `位置更新：${formatAgo(m.time)}<br/>` +
-            `<button onclick="window.deleteMemberById('${m.id}')" style="margin-top:6px;padding:4px 8px;border:none;border-radius:8px;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">移除此重複/舊裝置</button>`
+            `<div style="display:flex;gap:5px;margin-top:6px;">` +
+              `<button onclick="window.openMemberTimeline('${m.id}')" style="padding:4px 8px;border:none;border-radius:8px;background:#eff6ff;color:#2563eb;font-size:11px;font-weight:700;cursor:pointer;">🕒 時間軸</button>` +
+              `<button onclick="window.deleteMemberById('${m.id}')" style="padding:4px 8px;border:none;border-radius:8px;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">移除舊裝置</button>` +
+            `</div>`
           );
           memberLayers.push(marker);
           lastBounds.push([m.lat, m.lng]);
@@ -798,6 +922,10 @@
           } else {
             showToast(`移除失敗 (HTTP ${r.status})`);
           }
+        };
+
+        window.openMemberTimeline = function(memberId) {
+          openTimelineModal(memberId);
         };
 
         if (firstFit && lastBounds.length > 0) {
@@ -889,14 +1017,305 @@
         }, () => showToast('無法取得定位，請允許 Safari 位置權限'), { enableHighAccuracy: true, timeout: 8000 });
       };
 
+      // ---- Photo Avatar Upload (128x128 square JPEG -> Firebase PATCH) ----
+      let pendingPhotoDataUrl = null; // null=unchanged, ''=remove, 'data:image/...'=new
+
+      function updateAvatarPreview(dataUrl, emoji) {
+        const box = document.getElementById('avatarPreview');
+        if (dataUrl && dataUrl.startsWith('data:image/')) {
+          box.innerHTML = `<img src="${dataUrl}" class="whoo-avatar-img" alt="" />`;
+        } else {
+          box.textContent = emoji || cfg.emoji || '👩';
+        }
+      }
+
+      function compressAvatarFile(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const size = 128;
+              const canvas = document.createElement('canvas');
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext('2d');
+              const minSide = Math.min(img.width, img.height);
+              const sx = (img.width - minSide) / 2;
+              const sy = (img.height - minSide) / 2;
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+              resolve(canvas.toDataURL('image/jpeg', 0.78));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      document.getElementById('inAvatarFile').onchange = async e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          showToast('正在壓縮頭像照片...');
+          const dataUrl = await compressAvatarFile(file);
+          pendingPhotoDataUrl = dataUrl;
+          updateAvatarPreview(dataUrl, document.getElementById('inEmoji').value);
+          showToast('照片已就緒，按「儲存並登入」即可套用給全家人');
+        } catch (err) {
+          showToast('照片讀取失敗，請換一張圖片');
+        }
+        e.target.value = '';
+      };
+
+      document.getElementById('btnRemovePhoto').onclick = () => {
+        pendingPhotoDataUrl = '';
+        updateAvatarPreview('', document.getElementById('inEmoji').value);
+        showToast('已切換回 Emoji，按「儲存並登入」生效');
+      };
+
+      document.getElementById('inPhotoTarget').onchange = () => {
+        const tid = document.getElementById('inPhotoTarget').value;
+        const m = members.find(x => x.id === tid);
+        pendingPhotoDataUrl = null;
+        updateAvatarPreview(m ? m.avatarUrl : (cfg.avatarUrl || ''), m ? m.emoji : document.getElementById('inEmoji').value);
+      };
+
+      // ---- Home Address Geocoding (Nominatim -> 🏠 家裡 Safe Zone) ----
+      async function geocodeAndSetHome(rawAddress) {
+        const addr = (rawAddress || '').trim();
+        if (!addr) { showToast('請先輸入住家地址'); return; }
+        showToast('正在查詢住家地址座標...');
+        try {
+          const query = async (withTw) => {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1${withTw ? '&countrycodes=tw' : ''}&q=${encodeURIComponent(addr)}`;
+            const r = await fetch(url, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } });
+            return r.ok ? r.json() : [];
+          };
+          let list = await query(true);
+          if (!list || !list.length) list = await query(false);
+          if (!list || !list.length) {
+            showToast('找不到這個地址，請試著縮短為「縣市＋區＋路名門牌」');
+            return;
+          }
+          const hit = list[0];
+          const lat = parseFloat(hit.lat);
+          const lng = parseFloat(hit.lon);
+          cfg.homeAddress = addr;
+          saveCfg();
+          document.getElementById('inHomeAddress').value = addr;
+          document.getElementById('inHomeAddressZone').value = addr;
+
+          const existingIdx = zones.findIndex(z => z.id === 'home_zone' || z.name === '🏠 家裡' || z.name === '家裡');
+          const homeZone = { id: 'home_zone', name: '🏠 家裡', lat, lng, radius: 150 };
+          if (existingIdx >= 0) zones[existingIdx] = homeZone;
+          else zones.unshift(homeZone);
+
+          await saveZonesToCloud();
+          renderMap();
+          if (document.getElementById('zonesModal').classList.contains('show')) openZonesModal();
+          map.flyTo([lat, lng], 16, { duration: 0.6 });
+          showToast(`已設定「🏠 家裡」安全區並同步給全家人！`);
+        } catch (e) {
+          showToast('地址查詢失敗，請檢查網路連線');
+        }
+      }
+
+      document.getElementById('btnSetHomeAddr').onclick = () => geocodeAndSetHome(document.getElementById('inHomeAddress').value);
+      document.getElementById('btnSetHomeAddrZone').onclick = () => geocodeAndSetHome(document.getElementById('inHomeAddressZone').value);
+
+      // ---- Per-Member Daily Timeline ----
+      let timelineLayers = [];
+      let currentTimelinePoints = [];
+
+      function clearTimelineOverlay() {
+        timelineLayers.forEach(l => map.removeLayer(l));
+        timelineLayers = [];
+        document.getElementById('timelineBanner').classList.remove('show');
+      }
+      document.getElementById('btnCloseTimelineRoute').onclick = clearTimelineOverlay;
+
+      function findZoneName(lat, lng) {
+        const z = zones.find(item => distanceMeters(lat, lng, item.lat, item.lng) <= (item.radius || 150));
+        return z ? z.name : '';
+      }
+
+      async function openTimelineModal(preselectMemberId) {
+        const sel = document.getElementById('tlMember');
+        sel.innerHTML = '';
+        if (!members.length) {
+          showToast('尚無家庭成員資料，請先確認已連線');
+          return;
+        }
+        members.forEach(m => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = `${m.emoji} ${m.name}`;
+          sel.appendChild(opt);
+        });
+        if (preselectMemberId && members.some(m => m.id === preselectMemberId)) {
+          sel.value = preselectMemberId;
+        }
+        const dateInput = document.getElementById('tlDate');
+        if (!dateInput.value) dateInput.value = toLocalDateKey(Date.now());
+        document.getElementById('timelineModal').classList.add('show');
+        await loadTimeline();
+      }
+
+      async function loadTimeline() {
+        const memberId = document.getElementById('tlMember').value;
+        const dateKey = document.getElementById('tlDate').value || toLocalDateKey(Date.now());
+        const m = members.find(x => x.id === memberId);
+        const listEl = document.getElementById('tlList');
+        const statsEl = document.getElementById('tlStats');
+        statsEl.textContent = '載入時間軸中...';
+        listEl.innerHTML = '';
+        currentTimelinePoints = [];
+
+        let pts = [];
+        const url = await resolveEndpoint(`history/${memberId}/${dateKey}`);
+        if (url) {
+          try {
+            const r = await fetch(url);
+            if (r.ok) {
+              const data = await r.json();
+              if (data && typeof data === 'object') {
+                Object.values(data).forEach(p => {
+                  if (p && typeof p.lat === 'number' && typeof p.lng === 'number') {
+                    pts.push({
+                      lat: p.lat,
+                      lng: p.lng,
+                      speed: Number(p.speed) || 0,
+                      bat: typeof p.bat === 'number' ? p.bat : null,
+                      t: Number(p.t) || 0
+                    });
+                  }
+                });
+              }
+            }
+          } catch (e) {}
+        }
+
+        // Fallback: if viewing today and history is still empty, show member's live trail
+        if (!pts.length && dateKey === toLocalDateKey(Date.now()) && m) {
+          if (m.trail && m.trail.length) {
+            pts = m.trail.map((coord, i) => ({
+              lat: coord[0], lng: coord[1], speed: i === m.trail.length - 1 ? m.speed : 0, bat: m.bat, t: m.time
+            }));
+          } else {
+            pts = [{ lat: m.lat, lng: m.lng, speed: m.speed, bat: m.bat, t: m.time }];
+          }
+        }
+
+        pts.sort((a, b) => a.t - b.t);
+        currentTimelinePoints = pts;
+
+        if (!pts.length) {
+          statsEl.textContent = `${dateKey} 尚無移動紀錄`;
+          listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px 0;">這一天沒有定位紀錄。開啟定位後系統會自動按日保存時間軸。</div>';
+          return;
+        }
+
+        let totalDistM = 0;
+        let maxSpeed = 0;
+        for (let i = 0; i < pts.length; i++) {
+          if (pts[i].speed > maxSpeed) maxSpeed = pts[i].speed;
+          if (i > 0) totalDistM += distanceMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng);
+        }
+        statsEl.innerHTML = `<span>📍 <b>${pts.length}</b> 筆紀錄</span><span>📏 移動約 <b>${(totalDistM / 1000).toFixed(2)} km</b></span><span>⚡ 最高 <b>${Math.round(maxSpeed)} km/h</b></span>`;
+
+        // Render newest first in list
+        [...pts].reverse().forEach(p => {
+          const motion = getMotionInfo(p.speed);
+          const zName = findZoneName(p.lat, p.lng);
+          const row = document.createElement('div');
+          row.className = 'tl-item';
+          row.innerHTML = `
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:700;">${zName ? `📍 ${escapeHtml(zName)}` : `${motion.icon} ${motion.label}`} ${motion.moving ? `<span style="color:${motion.color};font-size:11px;">(${Math.round(p.speed)} km/h)</span>` : ''}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} ${p.bat !== null ? `· 🔋 ${p.bat}%` : ''}</div>
+            </div>
+            <div style="font-family:ui-monospace,monospace;font-weight:700;color:var(--primary);flex-shrink:0;">${p.t ? formatClock(p.t) : '--:--'}</div>
+          `;
+          row.onclick = () => {
+            document.getElementById('timelineModal').classList.remove('show');
+            drawTimelineOnMap(m ? m.name : '成員', dateKey, pts);
+            map.flyTo([p.lat, p.lng], 17, { duration: 0.5 });
+          };
+          listEl.appendChild(row);
+        });
+      }
+
+      function drawTimelineOnMap(memberName, dateKey, pts) {
+        clearTimelineOverlay();
+        if (!pts.length) { showToast('沒有可繪製的軌跡點'); return; }
+        const latlngs = pts.map(p => [p.lat, p.lng]);
+        const line = L.polyline(latlngs, { color: '#2563eb', weight: 5, opacity: 0.9 }).addTo(map);
+        timelineLayers.push(line);
+
+        const startIcon = L.divIcon({ className: '', html: '<div style="background:#10b981;color:#fff;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);transform:translate(-50%,-50%);">起</div>', iconSize: [0, 0] });
+        const endIcon = L.divIcon({ className: '', html: '<div style="background:#dc2626;color:#fff;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);transform:translate(-50%,-50%);">終</div>', iconSize: [0, 0] });
+        timelineLayers.push(L.marker(latlngs[0], { icon: startIcon }).addTo(map));
+        if (latlngs.length > 1) {
+          timelineLayers.push(L.marker(latlngs[latlngs.length - 1], { icon: endIcon }).addTo(map));
+        }
+
+        document.getElementById('timelineBannerText').textContent = `🕒 ${memberName} · ${dateKey}（${pts.length} 點）`;
+        document.getElementById('timelineBanner').classList.add('show');
+        if (latlngs.length === 1) map.flyTo(latlngs[0], 16, { duration: 0.5 });
+        else map.fitBounds(latlngs, { padding: [70, 120] });
+      }
+
+      document.getElementById('btnTimeline').onclick = () => openTimelineModal();
+      document.getElementById('tlMember').onchange = loadTimeline;
+      document.getElementById('tlDate').onchange = loadTimeline;
+      document.getElementById('btnTlToday').onclick = () => {
+        document.getElementById('tlDate').value = toLocalDateKey(Date.now());
+        loadTimeline();
+      };
+      document.getElementById('btnTlYesterday').onclick = () => {
+        document.getElementById('tlDate').value = toLocalDateKey(Date.now() - 86400000);
+        loadTimeline();
+      };
+      document.getElementById('btnTlShowMap').onclick = () => {
+        const memberId = document.getElementById('tlMember').value;
+        const m = members.find(x => x.id === memberId);
+        const dateKey = document.getElementById('tlDate').value;
+        document.getElementById('timelineModal').classList.remove('show');
+        drawTimelineOnMap(m ? m.name : '成員', dateKey, currentTimelinePoints);
+      };
+
       // Settings Modal
       document.getElementById('btnOpenSettings').onclick = () => {
         document.getElementById('inName').value = cfg.name || '媽媽';
         document.getElementById('inEmoji').value = cfg.emoji || '👩';
+        document.getElementById('inHomeAddress').value = cfg.homeAddress || '';
         document.getElementById('inFbUrl').value = cfg.fbUrl || '';
         document.getElementById('inApiKey').value = cfg.apiKey || '';
         document.getElementById('inEmail').value = cfg.email || '';
         document.getElementById('inPassword').value = '';
+
+        // Populate photo target selector (default to own device or matching member name)
+        const targetSel = document.getElementById('inPhotoTarget');
+        targetSel.innerHTML = '';
+        const selfOpt = document.createElement('option');
+        selfOpt.value = cfg.deviceId;
+        selfOpt.textContent = `套用到：本機網頁端（${cfg.name || '我'}）`;
+        targetSel.appendChild(selfOpt);
+        members.forEach(m => {
+          if (m.id === cfg.deviceId) return;
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = `套用到：${m.emoji} ${m.name}`;
+          targetSel.appendChild(opt);
+        });
+        const matched = members.find(m => m.name === cfg.name);
+        if (matched) targetSel.value = matched.id;
+        pendingPhotoDataUrl = null;
+        const chosen = members.find(m => m.id === targetSel.value);
+        updateAvatarPreview(chosen ? chosen.avatarUrl : (cfg.avatarUrl || ''), cfg.emoji || '👩');
+
         const loggedIn = !!(cfg.fbUrl && cfg.apiKey && cfg.uid && cfg.refreshToken);
         document.getElementById('authStatusBox').textContent = loggedIn
           ? `🔒 已安全登入：${cfg.email}（Token 自動續期中）`
@@ -908,10 +1327,15 @@
       document.getElementById('btnSaveSettings').onclick = async () => {
         cfg.name = document.getElementById('inName').value.trim() || '媽媽';
         cfg.emoji = document.getElementById('inEmoji').value;
+        cfg.homeAddress = document.getElementById('inHomeAddress').value.trim();
         cfg.fbUrl = document.getElementById('inFbUrl').value.trim().replace(/\/+$/, '');
         cfg.apiKey = document.getElementById('inApiKey').value.trim();
         cfg.email = document.getElementById('inEmail').value.trim();
         const pw = document.getElementById('inPassword').value;
+        const photoTargetId = document.getElementById('inPhotoTarget').value || cfg.deviceId;
+        if (pendingPhotoDataUrl !== null && photoTargetId === cfg.deviceId) {
+          cfg.avatarUrl = pendingPhotoDataUrl;
+        }
         saveCfg();
 
         if (cfg.apiKey && cfg.email && pw) {
@@ -930,6 +1354,21 @@
         } else {
           showToast('設定已儲存');
         }
+
+        // Upload photo avatar via PATCH (never touches battery/location)
+        if (pendingPhotoDataUrl !== null) {
+          const pUrl = await resolveEndpoint(`members/${photoTargetId}`);
+          if (pUrl) {
+            await fetch(pUrl, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ avatarUrl: pendingPhotoDataUrl })
+            }).catch(() => {});
+            showToast(pendingPhotoDataUrl ? '頭像照片已更新同步給全家人！' : '已恢復使用 Emoji 頭像');
+          }
+          pendingPhotoDataUrl = null;
+        }
+
         document.getElementById('settingsModal').classList.remove('show');
         firstFit = true;
         syncFromCloud();
@@ -946,10 +1385,11 @@
 
       // Safe Zones Modal
       function openZonesModal() {
+        document.getElementById('inHomeAddressZone').value = cfg.homeAddress || '';
         const list = document.getElementById('zonesList');
         list.innerHTML = '';
         if (!zones.length) {
-          list.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:12px 0;">目前尚未設定任何安全區，點下方按鈕在地圖上新增。</div>';
+          list.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:12px 0;">目前尚未設定任何安全區，可輸入住家地址或點下方按鈕在地圖上新增。</div>';
         } else {
           zones.forEach(z => {
             const row = document.createElement('div');
