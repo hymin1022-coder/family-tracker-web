@@ -1215,14 +1215,19 @@
           } catch (e) {}
         }
 
-        // Fallback: if viewing today and history is still empty, show member's live trail
-        if (!pts.length && dateKey === toLocalDateKey(Date.now()) && m) {
+        // If viewing today, merge live trail & current position so the red "終" always aligns with latest pin
+        if (dateKey === toLocalDateKey(Date.now()) && m) {
           if (m.trail && m.trail.length) {
-            pts = m.trail.map((coord, i) => ({
-              lat: coord[0], lng: coord[1], speed: i === m.trail.length - 1 ? m.speed : 0, bat: m.bat, t: m.time
-            }));
-          } else {
-            pts = [{ lat: m.lat, lng: m.lng, speed: m.speed, bat: m.bat, t: m.time }];
+            m.trail.forEach((coord, i) => {
+              const estT = m.time ? (m.time - (m.trail.length - 1 - i) * 30000) : 0;
+              if (!pts.some(p => Math.abs(p.lat - coord[0]) < 0.00005 && Math.abs(p.lng - coord[1]) < 0.00005)) {
+                pts.push({ lat: coord[0], lng: coord[1], speed: 0, bat: m.bat, t: estT });
+              }
+            });
+          }
+          const lastPt = pts.length ? pts[pts.length - 1] : null;
+          if (!lastPt || distanceMeters(lastPt.lat, lastPt.lng, m.lat, m.lng) > 5 || (m.time && m.time > lastPt.t)) {
+            pts.push({ lat: m.lat, lng: m.lng, speed: m.speed, bat: m.bat, t: m.time || Date.now() });
           }
         }
 
@@ -1401,7 +1406,33 @@
         showToast('已登出家庭帳號');
       };
 
+      async function geocodeTaiwanAddress(addr) {
+        const q = (addr || '').trim();
+        if (!q) return null;
+        try {
+          const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&sourceCountry=TWN&SingleLine=${encodeURIComponent(q)}`;
+          const ar = await fetch(arcUrl);
+          if (ar.ok) {
+            const ad = await ar.json();
+            const cand = ad && Array.isArray(ad.candidates) && ad.candidates[0];
+            if (cand && cand.location && (cand.score || 0) >= 60) {
+              return { lat: cand.location.y, lng: cand.location.x, label: cand.address || q };
+            }
+          }
+        } catch (e) {}
+        try {
+          const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&q=${encodeURIComponent(q)}`;
+          const nr = await fetch(nomUrl, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } });
+          const list = nr.ok ? await nr.json() : [];
+          if (list && list.length) {
+            return { lat: parseFloat(list[0].lat), lng: parseFloat(list[0].lon), label: q };
+          }
+        } catch (e) {}
+        return null;
+      }
+
       // Safe Zones Modal
+      let editingZoneId = null;
       function openZonesModal() {
         document.getElementById('inHomeAddressZone').value = cfg.homeAddress || '';
         const list = document.getElementById('zonesList');
@@ -1410,32 +1441,88 @@
           list.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:12px 0;">目前尚未設定任何安全區，可輸入住家地址或點下方按鈕在地圖上新增。</div>';
         } else {
           zones.forEach(z => {
-            const row = document.createElement('div');
-            row.className = 'zone-item';
-            row.innerHTML = `
-              <div style="cursor:pointer;flex:1;">
-                <div style="font-weight:700;">📍 ${escapeHtml(z.name)}</div>
-                <div style="font-size:11px;color:var(--muted);">半徑 ${z.radius || 150} 公尺</div>
-              </div>
-              <button class="btn-danger-sm">刪除</button>
-            `;
-            row.firstElementChild.onclick = () => {
-              document.getElementById('zonesModal').classList.remove('show');
-              map.flyTo([z.lat, z.lng], 16, { duration: 0.5 });
-            };
-            row.querySelector('.btn-danger-sm').onclick = async () => {
-              zones = zones.filter(item => item.id !== z.id);
-              await saveZonesToCloud();
-              renderMap();
-              openZonesModal();
-              showToast(`已刪除安全區「${z.name}」`);
-            };
-            list.appendChild(row);
+            const wrap = document.createElement('div');
+            wrap.style.marginBottom = '8px';
+            if (editingZoneId === z.id) {
+              wrap.innerHTML = `
+                <div style="padding:11px;border:1.5px solid var(--primary);border-radius:14px;background:#f8fafc;">
+                  <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;">✏️ 修改安全區</div>
+                  <div class="field" style="margin-bottom:8px;">
+                    <label>名稱</label>
+                    <input class="ez-name" type="text" value="${escapeHtml(z.name)}" style="font-size:13px;padding:8px 10px;" />
+                  </div>
+                  <div class="field" style="margin-bottom:8px;">
+                    <label>新地址（選填，留空則維持原位置）</label>
+                    <input class="ez-addr" type="text" placeholder="輸入新地址以重新定位（如：桃園市桃園區...）" style="font-size:13px;padding:8px 10px;" />
+                  </div>
+                  <div class="field" style="margin-bottom:10px;">
+                    <label>安全範圍半徑（公尺，30～2000）</label>
+                    <input class="ez-radius" type="number" value="${z.radius || 150}" style="font-size:13px;padding:8px 10px;" />
+                  </div>
+                  <div style="display:flex;gap:6px;justify-content:flex-end;">
+                    <button type="button" class="btn btn-ghost ez-cancel" style="flex:0 0 auto;padding:7px 12px;">取消</button>
+                    <button type="button" class="btn btn-primary ez-save" style="flex:0 0 auto;padding:7px 14px;">儲存修改</button>
+                  </div>
+                </div>
+              `;
+              wrap.querySelector('.ez-cancel').onclick = () => { editingZoneId = null; openZonesModal(); };
+              wrap.querySelector('.ez-save').onclick = async () => {
+                const newName = wrap.querySelector('.ez-name').value.trim() || z.name;
+                const newAddr = wrap.querySelector('.ez-addr').value.trim();
+                const newRadius = Math.min(2000, Math.max(30, parseInt(wrap.querySelector('.ez-radius').value || '150', 10) || 150));
+                let newLat = z.lat, newLng = z.lng;
+                if (newAddr) {
+                  showToast('正在查詢新地址座標...');
+                  const hit = await geocodeTaiwanAddress(newAddr);
+                  if (!hit) { showToast('找不到該地址，請確認「縣市＋區＋路名門牌」'); return; }
+                  newLat = hit.lat; newLng = hit.lng;
+                  if (z.id === 'home_zone' || newName.includes('家')) { cfg.homeAddress = newAddr; saveCfg(); }
+                }
+                zones = zones.map(item => item.id === z.id ? { ...item, name: newName, lat: newLat, lng: newLng, radius: newRadius } : item);
+                editingZoneId = null;
+                await saveZonesToCloud();
+                renderMap();
+                openZonesModal();
+                map.flyTo([newLat, newLng], 16, { duration: 0.5 });
+                showToast(`已更新安全區「${newName}」（半徑 ${newRadius}m）`);
+              };
+            } else {
+              const row = document.createElement('div');
+              row.className = 'zone-item';
+              row.style.marginBottom = '0';
+              row.innerHTML = `
+                <div style="cursor:pointer;flex:1;min-width:0;">
+                  <div style="font-weight:700;">📍 ${escapeHtml(z.name)}</div>
+                  <div style="font-size:11px;color:var(--muted);">安全範圍半徑 ${z.radius || 150} 公尺</div>
+                </div>
+                <div style="display:flex;gap:5px;flex-shrink:0;">
+                  <button class="btn-edit-sm" style="border:none;background:#eff6ff;color:#2563eb;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">修改</button>
+                  <button class="btn-danger-sm">刪除</button>
+                </div>
+              `;
+              row.firstElementChild.onclick = () => {
+                document.getElementById('zonesModal').classList.remove('show');
+                map.flyTo([z.lat, z.lng], 16, { duration: 0.5 });
+              };
+              row.querySelector('.btn-edit-sm').onclick = () => {
+                editingZoneId = z.id;
+                openZonesModal();
+              };
+              row.querySelector('.btn-danger-sm').onclick = async () => {
+                zones = zones.filter(item => item.id !== z.id);
+                await saveZonesToCloud();
+                renderMap();
+                openZonesModal();
+                showToast(`已刪除安全區「${z.name}」`);
+              };
+              wrap.appendChild(row);
+            }
+            list.appendChild(wrap);
           });
         }
         document.getElementById('zonesModal').classList.add('show');
       }
-      document.getElementById('btnZones').onclick = openZonesModal;
+      document.getElementById('btnZones').onclick = () => { editingZoneId = null; openZonesModal(); };
 
       document.getElementById('btnAddZoneOnMap').onclick = () => {
         document.getElementById('zonesModal').classList.remove('show');
