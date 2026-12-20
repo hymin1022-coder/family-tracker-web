@@ -674,7 +674,7 @@
 
       function getMotionInfo(speed) {
         const kmh = Number(speed) || 0;
-        if (kmh >= 30) return { moving: true, icon: '🚗', label: '搭車中', color: '#2563eb', text: `🚗 ${Math.round(kmh)} km/h` };
+        if (kmh >= 60) return { moving: true, icon: '🚗', label: '搭車中', color: '#2563eb', text: `🚗 ${Math.round(kmh)} km/h` };
         if (kmh >= 12) return { moving: true, icon: '🛵', label: '騎車/行駛', color: '#d97706', text: `🛵 ${Math.round(kmh)} km/h` };
         if (kmh >= 1.5) return { moving: true, icon: '🚶', label: '步行中', color: '#0d9488', text: `🚶 ${kmh.toFixed(1)} km/h` };
         return { moving: false, icon: '📍', label: '停留中', color: '#64748b', text: '停留中' };
