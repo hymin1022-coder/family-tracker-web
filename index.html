@@ -753,10 +753,32 @@
               ${speedPillHtml}
             </div>`;
           const marker = L.marker([m.lat, m.lng], { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }) }).addTo(map);
-          marker.bindPopup(`<b>${m.emoji} ${escapeHtml(m.name)}</b><br/>狀態：${motion.icon} ${motion.label}（${m.speed.toFixed(1)} km/h）<br/>電量：${m.bat}%${m.charging ? '（充電中）' : ''}<br/>更新：${formatAgo(m.time)}`);
+          marker.bindPopup(
+            `<b>${m.emoji} ${escapeHtml(m.name)}</b><br/>` +
+            `狀態：${motion.icon} ${motion.label}（${m.speed.toFixed(1)} km/h）<br/>` +
+            `電量：${m.bat}%${m.charging ? '（充電中）' : ''}<br/>` +
+            `更新：${formatAgo(m.time)}<br/>` +
+            `<button onclick="window.deleteMemberById('${m.id}')" style="margin-top:6px;padding:4px 8px;border:none;border-radius:8px;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">移除此重複/舊裝置</button>`
+          );
           memberLayers.push(marker);
           lastBounds.push([m.lat, m.lng]);
         });
+
+        window.deleteMemberById = async function(memberId) {
+          const target = members.find(x => x.id === memberId);
+          if (!target) return;
+          if (!confirm(`確定要移除「${target.name}」（電量 ${target.bat}%，${formatAgo(target.time)}）這筆重複或舊裝置紀錄嗎？`)) return;
+          const url = await resolveEndpoint(`members/${memberId}`);
+          if (!url) return;
+          const r = await fetch(url, { method: 'DELETE' });
+          if (r.ok) {
+            members = members.filter(x => x.id !== memberId);
+            renderAll();
+            showToast(`已移除「${target.name}」的紀錄`);
+          } else {
+            showToast(`移除失敗 (HTTP ${r.status})`);
+          }
+        };
 
         if (firstFit && lastBounds.length > 0) {
           firstFit = false;
